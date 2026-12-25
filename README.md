@@ -15,7 +15,7 @@ Docker CLI chỉ gửi API request; `dockerd` là daemon xử lý build và cont
 | A — legacy | Runner container có Docker CLI, không mount socket; không daemon lồng nhau/endpoint TCP | Workflow được giao cho runner và `docker info` thất bại; xem [run lỗi](ACTUAL_FAILED_RUN_URL) |
 | B — DooD | Bind socket của Ubuntu guest vào cùng path, thêm supplementary group bằng GID thực tế | Runner truy cập daemon của guest; xem [run thành công](ACTUAL_SUCCESS_RUN_URL) |
 
-**Nguyên nhân đã xác nhận:** chờ runtime evidence thực tế được diền trong báo cáo troubleshooting. Không kết luận daemon dừng nếu `systemctl`, `sudo docker info` trên guest đều thành công.
+**Nguyên nhân đã xác nhận:** Docker CLI có trong runner, nhưng `/var/run/docker.sock` không tồn tại bên trong container legacy; daemon guest vẫn active và socket host vẫn tồn tại. Chi tiết/run thật ở [báo cáo troubleshooting](docs/troubleshooting-report.md).
 
 ## Cấu hình Compose
 

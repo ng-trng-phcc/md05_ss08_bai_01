@@ -6,6 +6,8 @@ services:
       context: ./runner
     image: rikkei-ss08-runner:1.0
     container_name: rikkei-ss08-bai01-runner
+    group_add:
+      - "${DOCKER_SOCKET_GID}"
     restart: unless-stopped
     environment:
       RUNNER_URL: https://github.com/ng-trng-phcc/md05_ss08_bai_01
@@ -13,6 +15,11 @@ services:
       RUNNER_LABELS: rikkei-ss08-bai01
     volumes:
       - runner-state:/runner-state
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
 
 volumes:
   runner-state:

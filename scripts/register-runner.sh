@@ -5,10 +5,11 @@ set -Eeuo pipefail
 # Supply RUNNER_TOKEN through a protected environment. It is passed only to a
 # short-lived one-off container and is not part of the persistent runner's env.
 : "${RUNNER_TOKEN:?Export a short-lived repository registration token first}"
-docker compose config -q
-docker compose build runner
-docker compose run --rm --no-deps \
+docker_cmd=(sudo -n docker)
+"${docker_cmd[@]}" compose config -q
+"${docker_cmd[@]}" compose build runner
+"${docker_cmd[@]}" compose run --rm --no-deps \
   --entrypoint /usr/local/bin/register-runner \
   -e RUNNER_TOKEN="$RUNNER_TOKEN" runner
 unset RUNNER_TOKEN
-docker compose up -d runner
+"${docker_cmd[@]}" compose up -d runner

@@ -78,9 +78,9 @@ git push -u origin main
 gh run list --branch main
 gh run view RUN_ID
 gh run view RUN_ID --log-failed
-docker compose config -q
-docker compose up -d --force-recreate runner
-docker compose ps
+sudo docker compose config -q
+sudo docker compose up -d --force-recreate runner
+sudo docker compose ps
 gh api repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners
 git commit -am '25-12-26 | md05_ss08_bài_01 | fix Docker socket bind mount'
 git push

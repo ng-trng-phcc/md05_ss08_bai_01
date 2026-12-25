@@ -8,25 +8,25 @@ Runner container dùng GitHub Actions runner Linux x64 phiên bản `2.339.1`, u
 
 ## Stage A — reproduction
 
-- Commit: `ACTUAL_FAILURE_COMMIT_SHA`
-- Workflow run ID / URL: `ACTUAL_FAILED_RUN_ID` / `ACTUAL_FAILED_RUN_URL`
-- Runner online/label: `RECORD_ACTUAL_RUNNER_STATE`
-- Kết quả: `RECORD_ACTUAL_STEP_RESULTS`
+- Commit: `a9a5a4ac9bd0e04784ff729d3de893d5530b6552`
+- Workflow run ID / URL: `51777357161` / `https://github.com/ng-trng-phcc/md05_ss08_bai_01/actions/runs/51777357161`
+- Runner online/label: repository runner ID `2`, name `rikkei-ss08-bai01-runner`, labels `self-hosted`, `Linux`, `X64`, `rikkei-ss08-bai01`, version `2.339.1`
+- Kết quả: checkout và inspect thành công; `Verify Docker daemon connection` thất bại; các bước sau bị skip.
 - Diagnostic nguyên văn từ `gh run view RUN_ID --log-failed`:
 
 ```text
-PASTE_ACTUAL_GITHUB_LOG_DIAGNOSTIC
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
 ```
 
 ### Phân biệt giả thuyết
 
 Docker CLI tồn tại hay không được kiểm tra bằng `docker --version`. Trạng thái daemon host được xác minh độc lập bằng `sudo systemctl is-active docker`, `sudo stat /var/run/docker.sock`, `sudo test -S /var/run/docker.sock`, và `sudo docker info`. Trong container kiểm tra `id`, `test -S /var/run/docker.sock`, `docker context show`, `DOCKER_HOST`, và `docker info`.
 
-**Root cause chỉ được xác nhận sau các phép kiểm tra trên:** `RECORD_ACTUAL_ROOT_CAUSE`. Nếu socket không tồn tại trong container nhưng host daemon khỏe và CLI dùng context mặc định Unix socket, nguyên nhân là thiếu socket bind mount (không phải thiếu CLI hoặc daemon dừng).
+**Root cause đã xác nhận:** Docker CLI có trong runner, context là `default`, `DOCKER_HOST` unset, host guest có daemon active và `/var/run/docker.sock` tồn tại, nhưng socket không xuất hiện trong runner container vì legacy Compose không khai báo bind mount. Đây không phải lỗi daemon dừng, thiếu CLI hay sai endpoint.
 
 ## Stage B — socket integration
 
-GID guest thực tế: `RECORD_ACTUAL_DOCKER_SOCKET_GID`; socket metadata: `RECORD_ACTUAL_SOCKET_OWNER_GROUP_MODE`.
+GID guest thực tế: `988`; socket metadata: `type=socket owner=root group=docker gid=988 mode=660 path=/var/run/docker.sock`.
 
 ```yaml
 group_add:
@@ -44,13 +44,13 @@ Sau đổi volumes Compose phải recreate service (không chỉ restart). Ghi c
 
 ## Stage C — remote CI
 
-- Fix commit: `ACTUAL_FIX_COMMIT_SHA`
-- Fix workflow run ID / URL: `ACTUAL_FIX_RUN_ID` / `ACTUAL_FIX_RUN_URL`
-- Final HEAD commit: `ACTUAL_FINAL_HEAD_SHA`
-- Final workflow run ID / URL: `ACTUAL_FINAL_RUN_ID` / `ACTUAL_FINAL_RUN_URL`
-- Runner thực thi / labels: `RECORD_ACTUAL_RUNNER_IDENTITY`
-- Checkout, inspect, `docker info`, `docker build`, `docker run`, image cleanup: `RECORD_ACTUAL_RESULTS`
-- Marker container output: `RECORD_ACTUAL_MARKER`
+- Fix commit: `TO_BE_RECORDED_AFTER_PUSH`
+- Fix workflow run ID / URL: `TO_BE_RECORDED_AFTER_PUSH`
+- Final HEAD commit: `TO_BE_RECORDED_AFTER_PUSH`
+- Final workflow run ID / URL: `TO_BE_RECORDED_AFTER_PUSH`
+- Runner thực thi / labels: `TO_BE_RECORDED_AFTER_PUSH`
+- Checkout, inspect, `docker info`, `docker build`, `docker run`, image cleanup: `TO_BE_RECORDED_AFTER_PUSH`
+- Marker container output: `TO_BE_RECORDED_AFTER_PUSH`
 
 Không báo PASS nếu chưa có log remote thật chứng minh lỗi ban đầu và build chạy thành công trên runner được label cụ thể nhắm tới.
 
