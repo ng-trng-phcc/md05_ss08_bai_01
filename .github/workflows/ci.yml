@@ -1,0 +1,49 @@
+name: Self-hosted Docker Runner CI
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  docker-verification:
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - rikkei-ss08-bai01
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Inspect runner
+        run: |
+          hostname
+          whoami
+          id
+          docker --version
+
+      - name: Verify Docker daemon connection
+        run: docker info
+
+      - name: Build test image
+        run: |
+          docker build \
+            -t rikkei-ss08-demo:${{ github.sha }} \
+            ./demo-app
+
+      - name: Run test container
+        run: |
+          docker run --rm \
+            rikkei-ss08-demo:${{ github.sha }}
+
+      - name: Remove test image
+        run: |
+          docker image rm \
+            rikkei-ss08-demo:${{ github.sha }}

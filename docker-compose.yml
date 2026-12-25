@@ -1,0 +1,19 @@
+name: rikkei-ss08-bai01
+
+services:
+  runner:
+    build:
+      context: ./runner
+    image: rikkei-ss08-runner:1.0
+    container_name: rikkei-ss08-bai01-runner
+    restart: unless-stopped
+    environment:
+      RUNNER_URL: https://github.com/ng-trng-phcc/md05_ss08_bai_01
+      RUNNER_NAME: rikkei-ss08-bai01-runner
+      RUNNER_LABELS: rikkei-ss08-bai01
+    volumes:
+      - runner-state:/runner-state
+
+volumes:
+  runner-state:
+    name: rikkei-ss08-bai01-runner-state

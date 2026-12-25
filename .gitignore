@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+runner/.runner
+runner/.credentials
+runner/.credentials_rsaparams
+runner/_work/
+runner/_diag/
+*.pem
+*.key
+*.qcow2
+*.img
+*.iso
+*.log
