@@ -8,8 +8,9 @@ set -Eeuo pipefail
 docker_cmd=(sudo -n docker)
 "${docker_cmd[@]}" compose config -q
 "${docker_cmd[@]}" compose build runner
-"${docker_cmd[@]}" compose run --rm --no-deps \
+export RUNNER_TOKEN
+sudo -n --preserve-env=RUNNER_TOKEN docker compose run --rm --no-deps \
   --entrypoint /usr/local/bin/register-runner \
-  -e RUNNER_TOKEN="$RUNNER_TOKEN" runner
+  -e RUNNER_TOKEN runner
 unset RUNNER_TOKEN
 "${docker_cmd[@]}" compose up -d runner

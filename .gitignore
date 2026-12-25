@@ -12,3 +12,6 @@ runner/_diag/
 *.img
 *.iso
 *.log
+*.auth-state.json
+core
+core.*

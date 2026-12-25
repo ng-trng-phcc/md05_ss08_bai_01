@@ -6,6 +6,8 @@ services:
       context: ./runner
     image: rikkei-ss08-runner:1.0
     container_name: rikkei-ss08-bai01-runner
+    init: true
+    stop_grace_period: 60s
     group_add:
       - "${DOCKER_SOCKET_GID}"
     restart: unless-stopped
@@ -13,6 +15,7 @@ services:
       RUNNER_URL: https://github.com/ng-trng-phcc/md05_ss08_bai_01
       RUNNER_NAME: rikkei-ss08-bai01-runner
       RUNNER_LABELS: rikkei-ss08-bai01
+      RUNNER_MANUALLY_TRAP_SIG: "1"
     volumes:
       - runner-state:/runner-state
       - type: bind

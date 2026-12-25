@@ -1,37 +1,48 @@
-Rikkei DevOps M05/S08/E01 — lệnh thực tế, ghi theo thứ tự.
-Credential/token values intentionally omitted. Append verified runtime results as execution proceeds.
+M05 / S08 / E01 — nhật ký lệnh đã chạy (chuẩn hóa path; không chứa giá trị credential).
+Các giá trị token không được in, lưu history, Git hoặc screenshot.
+Phần cuối ghi rõ lệnh kiểm chứng/cleanup phải chạy sau final HEAD CI; run ID cuối trong Release.
 
-=== Physical openSUSE workstation ===
+=== 1. Physical openSUSE workstation — preflight ===
 cat /etc/os-release
 nproc
 lscpu
 free -h
-df -h / /home
+df -h / /home /var/lib/libvirt/images
 virsh -c qemu:///system list --all
 virsh -c qemu:///system net-list --all
 virsh -c qemu:///system nodeinfo
+virsh -c qemu:///session list --all
+sudo -n true
+# Result: password required. No system configuration changed; user-owned QEMU selected.
 git --version
 gh --version
 gh auth status
 gh api user --jq .login
-ssh -T -o BatchMode=yes git@github.com
+ssh -T -o BatchMode=yes -o ConnectTimeout=8 git@github.com
 curl -IsS --max-time 10 https://github.com
+gh repo view ng-trng-phcc/md05_ss08_bai_01 --json name,visibility,url
 gh repo create ng-trng-phcc/md05_ss08_bai_01 --private
-curl -fsSL https://cloud-images.ubuntu.com/noble/current/SHA256SUMS -o ~/.local/share/ri-ci-runner-vm/SHA256SUMS
-curl -fL https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img -o ~/.local/share/ri-ci-runner-vm/noble-server-cloudimg-amd64.img
-sha256sum -c <(grep 'noble-server-cloudimg-amd64.img$' ~/.local/share/ri-ci-runner-vm/SHA256SUMS)
-ssh-keygen -t ed25519 -N '' -C rikkei-ci-runner-dedicated-vm -f ~/.ssh/id_ed25519_rikkei_ci_runner
-xorriso -as mkisofs -output ~/.local/share/ri-ci-runner-vm/cloud-init.iso -volid cidata -joliet -rock ~/.local/share/ri-ci-runner-vm/user-data ~/.local/share/ri-ci-runner-vm/meta-data
-qemu-img create -f qcow2 -F qcow2 -b ~/.local/share/ri-ci-runner-vm/noble-server-cloudimg-amd64.img ~/.local/share/ri-ci-runner-vm/rikkei-ci-runner.qcow2 20G
-qemu-system-x86_64 -name rikkei-ci-runner -machine accel=kvm -cpu host -smp 2 -m 2048 -drive file=~/.local/share/ri-ci-runner-vm/rikkei-ci-runner.qcow2,if=virtio,format=qcow2 -drive file=~/.local/share/ri-ci-runner-vm/cloud-init.iso,media=cdrom,readonly=on -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2228-:22 -device virtio-net-pci,netdev=net0 -display none -serial file:~/.local/share/ri-ci-runner-vm/serial.log -monitor none -daemonize -pidfile ~/.local/share/ri-ci-runner-vm/qemu.pid
-ssh rikkei-ci-runner
-scp -r /home/white_ember/DevOps-Lab/md05_ss08_bai_01 rikkei-ci-runner:~/md05_ss08_bai_01
 
-=== Isolated Ubuntu Docker host (SSH alias rikkei-ci-runner) ===
-hostname
-cat /etc/os-release
-free -h
-df -h /
+=== 2. Physical workstation — dedicated VM ===
+mkdir -p ~/.local/share/ri-ci-runner-vm
+chmod 700 ~/.local/share/ri-ci-runner-vm
+curl -fsSL https://cloud-images.ubuntu.com/noble/current/SHA256SUMS -o ~/.local/share/ri-ci-runner-vm/SHA256SUMS
+curl -fL --retry 3 https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img -o ~/.local/share/ri-ci-runner-vm/noble-server-cloudimg-amd64.img
+cd ~/.local/share/ri-ci-runner-vm
+sha256sum -c <(grep 'noble-server-cloudimg-amd64.img$' SHA256SUMS)
+qemu-img info noble-server-cloudimg-amd64.img
+# Observed checksum: 8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757
+ssh-keygen -q -t ed25519 -N '' -C rikkei-ci-runner-dedicated-vm -f ~/.ssh/id_ed25519_rikkei_ci_runner
+# Generated NoCloud user-data with runneradmin, public key, password SSH disabled.
+# Private key/cloud-init/disk never stored in Git. Sanitized details: docs/vm-provisioning.md.
+xorriso -as mkisofs -quiet -output "$HOME/.local/share/ri-ci-runner-vm/cloud-init.iso" -volid cidata -joliet -rock "$HOME/.local/share/ri-ci-runner-vm/user-data" "$HOME/.local/share/ri-ci-runner-vm/meta-data"
+qemu-img create -q -f qcow2 -F qcow2 -b "$HOME/.local/share/ri-ci-runner-vm/noble-server-cloudimg-amd64.img" "$HOME/.local/share/ri-ci-runner-vm/rikkei-ci-runner.qcow2" 20G
+VM_DIR="$HOME/.local/share/ri-ci-runner-vm"
+qemu-system-x86_64 -name rikkei-ci-runner -machine accel=kvm -cpu host -smp 2 -m 2048 -drive "file=$VM_DIR/rikkei-ci-runner.qcow2,if=virtio,format=qcow2" -drive "file=$VM_DIR/cloud-init.iso,media=cdrom,readonly=on" -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2228-:22 -device virtio-net-pci,netdev=net0 -display none -serial "file:$VM_DIR/serial.log" -monitor none -daemonize -pidfile "$VM_DIR/qemu.pid"
+# Dedicated SSH Host rikkei-ci-runner appended, no staging config overwritten.
+ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new rikkei-ci-runner 'hostname; cat /etc/os-release; cloud-init status --wait; free -h; ip -4 -brief address show'
+
+=== 3. Isolated Ubuntu Docker host — Docker installation ===
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl
 sudo install -m 0755 -d /etc/apt/keyrings
@@ -40,60 +51,166 @@ sudo chmod a+r /etc/apt/keyrings/docker.asc
 printf '%s\n' 'Types: deb' 'URIs: https://download.docker.com/linux/ubuntu' 'Suites: noble' 'Components: stable' 'Architectures: amd64' 'Signed-By: /etc/apt/keyrings/docker.asc' | sudo tee /etc/apt/sources.list.d/docker.sources
 sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
 docker --version
 docker compose version
 sudo systemctl is-active docker
 sudo docker info
-sudo stat /var/run/docker.sock
+sudo stat -c 'type=%F owner=%U group=%G gid=%g mode=%a path=%n' /var/run/docker.sock
 sudo test -S /var/run/docker.sock
-stat -c '%g' /var/run/docker.sock
+# Result: Docker 29.10.2 / Compose v5.8.1, active, root:docker GID 988 mode 660.
 
-=== Runner container (commands executed with docker compose exec runner ...) ===
+=== 4. Physical workstation — source and initial commit ===
+cd /home/white_ember/DevOps-Lab/md05_ss08_bai_01
+gh api repos/actions/runner/releases/latest
+gh api repos/actions/runner/releases/tags/v2.339.1 --jq '.assets[]|select(.name=="actions-runner-linux-x64-2.339.1.tar.gz")|{name,digest,size,browser_download_url}'
+# Pinned runner 2.339.1; official SHA256 54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f.
+git init -b main
+git config user.name 'ng.trgg.phcc'
+git config user.email 'phuockt04062005@gmail.com'
+git remote add origin git@github.com:ng-trng-phcc/md05_ss08_bai_01.git
+git add .
+git diff --cached --check
+git commit -m '25-12-26 | md05_ss08_bài_01 | reproduce Docker socket failure'
+git push -u origin main
+# Initial commit a9a5a4ac9bd0e04784ff729d3de893d5530b6552.
+tar -C /home/white_ember/DevOps-Lab -czf /tmp/md05_ss08_bai_01-current.tgz md05_ss08_bai_01
+scp /tmp/md05_ss08_bai_01-current.tgz rikkei-ci-runner:/tmp/
+# Source unpacked only to ~/md05_ss08_bai_01 inside dedicated guest.
+
+=== 5. Guest — legacy image build and registration ===
+cd ~/md05_ss08_bai_01
+sudo -n docker compose config -q
+sudo -n docker compose build runner
+# Dockerfile verifies official archive SHA256 before extract; USER runner:runner.
+# A direct docker compose attempt failed with host admin socket permission denied;
+# corrected to sudo -n docker, without changing socket permissions.
+# Script executable bit corrected with chmod +x scripts/*.sh; then invoked via bash.
+
+=== 6. Workstation -> guest — protected short-lived registration ===
+set +x
+token="$(gh api --method POST repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners/registration-token --jq .token)"
+printf '%s\n' "$token" | ssh rikkei-ci-runner 'IFS= read -r RUNNER_TOKEN; export RUNNER_TOKEN; cd ~/md05_ss08_bai_01; bash scripts/register-runner.sh'
+unset token
+gh api repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners
+# Runner ID 2 accepted initial workflow. Only state volume mounted; no Docker socket.
+
+=== 7. Remote failure inspection (workstation) ===
+gh run list --repo ng-trng-phcc/md05_ss08_bai_01 --branch main
+gh run view 51777357161 --repo ng-trng-phcc/md05_ss08_bai_01 --log-failed
+# Actual: dial unix /var/run/docker.sock: connect: no such file or directory.
+
+=== 8. Runner container — via sudo docker exec from guest ===
 id
 docker --version
 test -S /var/run/docker.sock
+ls -l /var/run/docker.sock
 docker context show
 printf 'DOCKER_HOST=%s\n' "${DOCKER_HOST-<unset>}"
 docker info
-docker ps
-ps -ef | grep '[d]ockerd'
+# UID 10001, CLI present, default context, DOCKER_HOST unset, socket absent.
+# Independent guest checks above established daemon was running.
 
-=== GitHub Actions workflow ===
+=== 9. Guest — fix and recreate ===
+cd ~/md05_ss08_bai_01
+printf 'DOCKER_SOCKET_GID=%s\n' "$(stat -c '%g' /var/run/docker.sock)" > .env
+sudo docker inspect -f '{{.Id}}' rikkei-ss08-bai01-runner
+# 71a3b8b83ba409117417a6dcbf28ee3e494232b62a4c1b4d495252e8ad250fee
+# Corrected source Compose copied from workstation: group_add 988 + socket bind.
+sudo docker compose config -q
+sudo docker compose up -d --force-recreate runner
+sudo docker inspect -f '{{.Id}}' rikkei-ss08-bai01-runner
+# ea673c4af8f00a7ec2e03f243421a6dda3b7179602a669be5cab0e3fbf5897d7
+sudo docker inspect rikkei-ss08-bai01-runner --format '{{json .Mounts}} {{json .HostConfig.GroupAdd}} {{.Config.User}}'
+
+=== 10. Corrected runner container — actual DooD verification ===
+id
+stat -c 'type=%F owner=%U group=%G gid=%g mode=%a path=%n' /var/run/docker.sock
+docker context show
+docker version
+docker info
+docker ps
+ps -eo comm= | grep -qx dockerd
+# No dockerd inside runner; host/runner daemon IDs both 256fb1a1-4360-48eb-8958-13a79a2ccb94.
+
+=== 11. Workstation — fix commit and remote success ===
+git add README.md docker-compose.yml docs/troubleshooting-report.md homework/session_08/exercise_01/linux_commands.txt scripts/
+git commit -m '25-12-26 | md05_ss08_bài_01 | fix Docker socket bind mount'
+git push origin main
+# e2480717a0629f2e44f0d34587f4bb4adb226219
+gh run view 51778126740 --repo ng-trng-phcc/md05_ss08_bai_01 --json status,conclusion,jobs
+gh run watch 51778126740 --repo ng-trng-phcc/md05_ss08_bai_01 --exit-status
+# A stale runner session left run queued; config remove/re-register done safely.
+# First removal one-off mistakenly inherited entrypoint and started listener.
+# Only its named assignment container was removed; corrected removal uses --entrypoint bash.
+# Verified GitHub runner registry empty after remove, then exactly one runner ID 3.
+gh run view 51778126740 --repo ng-trng-phcc/md05_ss08_bai_01 --log
+gh api repos/ng-trng-phcc/md05_ss08_bai_01/actions/runs/51778126740/jobs
+# All required steps success, runner ID 3 / rikkei-ss08-bai01-runner.
+
+=== 12. GitHub Actions — commands actually executed by both commits ===
 hostname
 whoami
 id
 docker --version
-docker context show
 docker info
 docker build -t rikkei-ss08-demo:${GITHUB_SHA} ./demo-app
 docker run --rm rikkei-ss08-demo:${GITHUB_SHA}
 docker image rm rikkei-ss08-demo:${GITHUB_SHA}
+# Initial run stops at docker info; fix run executes all commands and prints
+# SS08 Exercise 01 Docker build successful.
 
-=== Repository, remote failure, fix, release, cleanup ===
-git config user.name 'ng.trgg.phcc'
-git config user.email 'phuockt04062005@gmail.com'
-git add .
-git commit -m '25-12-26 | md05_ss08_bài_01 | reproduce Docker socket failure'
-git push -u origin main
-gh run list --branch main
-gh run view RUN_ID
-gh run view RUN_ID --log-failed
-sudo docker compose config -q
+=== 13. Guest — lifecycle hardening verified ===
+# init:true, stop_grace_period:60s, RUNNER_MANUALLY_TRAP_SIG:1 added to actual Compose.
+sudo docker exec rikkei-ss08-bai01-runner pkill -INT -x Runner.Listener
 sudo docker compose up -d --force-recreate runner
-sudo docker compose ps
-gh api repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners
-git commit -am '25-12-26 | md05_ss08_bài_01 | fix Docker socket bind mount'
-git push
-gh run list --branch main
-gh run view RUN_ID --log
-git status --short
+sudo docker compose stop runner
+sudo docker inspect rikkei-ss08-bai01-runner --format 'GracefulStop exit={{.State.ExitCode}} status={{.State.Status}}'
+# Result exit=143, not forced kill 137; listener handles shutdown.
+sudo docker compose up -d runner
+sudo docker logs --tail 20 rikkei-ss08-bai01-runner
+
+=== 14. Workstation — authentic screenshots, workspace 9 ===
+hyprctl dispatch 'hl.dsp.focus({ workspace = "9" })'
+# Task-specific browser authenticated manually as ng-trng-phcc; no gh auth change.
+# All final captures use exact Wayland window handles, not full desktop.
+# Initial invalid desktop captures were replaced, not submitted.
+agent-browser --session ss08-evidence-20261225 open https://github.com/ng-trng-phcc/md05_ss08_bai_01/settings/actions/runners
+grim -T 18000038 homework/session_08/exercise_01/01_self_hosted_runner_online.png
+agent-browser --session ss08-evidence-20261225 open https://github.com/ng-trng-phcc/md05_ss08_bai_01/actions/runs/51777357161/job/160068493677
+grim -T 18000038 homework/session_08/exercise_01/02_docker_daemon_connection_failure.png
+# C/D/E: fresh actual guest commands shown in dedicated opaque Kitty windows on workspace 9.
+# F/G: successful job setup / build / container output pages. H: actual Actions history.
+file homework/session_08/exercise_01/*.png
+sha256sum homework/session_08/exercise_01/*.png
+
+=== 15. Final submission / cleanup procedure (executed after evidence, results in Release) ===
+# No additional evidence-commit cycle: final SHA/run URL goes in Release notes.
+git diff --check
+bash -n runner/*.sh scripts/*.sh
+git add .
+git commit -m '25-12-26 | md05_ss08_bài_01'
+git push origin main
 git rev-parse HEAD
-gh release create ss08-bai-01 --title 'Session 08 - Exercise 01 - Docker Socket and Self-hosted Runner' --notes-file RELEASE_NOTES.md
-gh release view ss08-bai-01
-# After final HEAD CI success and no queued/running assignment jobs:
-gh api --method POST repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners/remove-token
-# Keep returned token only in a protected transient environment variable; do not log it.
-./scripts/remove-runner.sh
+git ls-remote origin refs/heads/main
+gh run list --repo ng-trng-phcc/md05_ss08_bai_01 --branch main
+# Wait for exact final HEAD run success, inspect all steps/marker/runner ID before remove.
+# Stop runner only when no queued/in_progress jobs remain.
+set +x
+remove_token="$(gh api --method POST repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners/remove-token --jq .token)"
+printf '%s\n' "$remove_token" | ssh rikkei-ci-runner 'IFS= read -r RUNNER_REMOVE_TOKEN; export RUNNER_REMOVE_TOKEN; cd ~/md05_ss08_bai_01; bash scripts/remove-runner.sh'
+unset remove_token
 gh api repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners
-gh run list --branch main
-kill "$(cat ~/.local/share/ri-ci-runner-vm/qemu.pid)"
+# Remove only assignment state volume after successful deregistration, preserve VM/source.
+# No global Docker prune, no modification of Session 07 or rikkei-staging.
+ssh rikkei-ci-runner 'sudo shutdown -h now'
+gh release create ss08-bai-01 --repo ng-trng-phcc/md05_ss08_bai_01 --target main --title 'Session 08 - Exercise 01 - Docker Socket and Self-hosted Runner' --notes-file /tmp/opencode/ss08-release-notes.md
+# Upload exactly 12 requested assets, verify names/sizes/digests by GitHub API.
+gh release view ss08-bai-01 --repo ng-trng-phcc/md05_ss08_bai_01
+
+=== Future restart (documented, not auto-started after final cleanup) ===
+cd /home/white_ember/DevOps-Lab/md05_ss08_bai_01
+bash scripts/start-vm.sh
+ssh rikkei-ci-runner
+# Validate Docker; obtain a NEW short-lived repository token and run registration script.
+# Full procedure: docs/vm-provisioning.md. VM has no autostart entry.

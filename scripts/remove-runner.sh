@@ -6,7 +6,11 @@ set -Eeuo pipefail
 # through the protected environment. This script does not echo the token.
 : "${RUNNER_REMOVE_TOKEN:?Export a short-lived repository removal token first}"
 docker_cmd=(sudo -n docker)
-"${docker_cmd[@]}" compose exec -T -e RUNNER_REMOVE_TOKEN="$RUNNER_REMOVE_TOKEN" runner bash -ceu '
+"${docker_cmd[@]}" compose stop runner
+export RUNNER_REMOVE_TOKEN
+sudo -n --preserve-env=RUNNER_REMOVE_TOKEN docker compose run --rm --no-deps \
+  --entrypoint bash \
+  -e RUNNER_REMOVE_TOKEN runner -ceu '
   cd /runner-state
   ./config.sh remove --token "$RUNNER_REMOVE_TOKEN"
 '

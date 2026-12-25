@@ -1,10 +1,10 @@
 # Báo cáo troubleshooting — Docker socket cho self-hosted runner
 
-> Bản này được cập nhật bằng log/run thực tế. Không thay placeholder bằng giá trị suy đoán. Kết quả kỳ vọng không được ghi như kết quả quan sát.
+> Các kết quả dưới đây dựa trên GitHub Actions và runtime thực tế. Ảnh minh chứng tham chiếu fix commit; final-submission run được ghi trong Release sau khi commit cuối được tạo để không tạo vòng lặp evidence/commit.
 
 ## Bối cảnh
 
-Runner container dùng GitHub Actions runner Linux x64 phiên bản `2.339.1`, user non-root `runner` (UID 10001), Docker CLI, không chạy `dockerd`. Compose project `rikkei-ss08-bai01`; runner repository-scoped dự kiến tên `rikkei-ss08-bai01-runner`, custom label `rikkei-ss08-bai01`. Docker host là VM Ubuntu 24.04 `rikkei-ci-runner`, tách biệt workstation và `rikkei-staging`.
+Runner container dùng GitHub Actions runner Linux x64 phiên bản `2.339.1`, user non-root `runner` (UID 10001), Docker CLI, không chạy `dockerd`. Compose project `rikkei-ss08-bai01`; runner repository-scoped tên `rikkei-ss08-bai01-runner`, custom label `rikkei-ss08-bai01`. Docker host là VM Ubuntu 24.04.5 `rikkei-ci-runner`, tách biệt workstation và `rikkei-staging`.
 
 ## Stage A — reproduction
 
@@ -42,17 +42,28 @@ volumes:
 
 Sau đổi volumes Compose phải recreate service (không chỉ restart). Ghi container ID cũ/mới, kết quả `docker compose config -q`, socket `stat`/`test -S`, group list, `docker version`, `docker info`, `docker ps`; không lưu runner credential state vào Git.
 
+Container ID trước recreate: `71a3b8b83ba409117417a6dcbf28ee3e494232b62a4c1b4d495252e8ad250fee`; ngay sau recreate: `ea673c4af8f00a7ec2e03f243421a6dda3b7179602a669be5cab0e3fbf5897d7`. Compose inspect xác nhận bind source/destination `/var/run/docker.sock`, `group_add=["988"]`, user `runner:runner`, không privileged. Process inspection thấy `dockerd` trên guest PID `3071`, trong process namespace runner không có process `dockerd`.
+
 ## Stage C — remote CI
 
-- Fix commit: `TO_BE_RECORDED_AFTER_PUSH`
-- Fix workflow run ID / URL: `TO_BE_RECORDED_AFTER_PUSH`
-- Final HEAD commit: `TO_BE_RECORDED_AFTER_PUSH`
-- Final workflow run ID / URL: `TO_BE_RECORDED_AFTER_PUSH`
-- Runner thực thi / labels: `TO_BE_RECORDED_AFTER_PUSH`
-- Checkout, inspect, `docker info`, `docker build`, `docker run`, image cleanup: `TO_BE_RECORDED_AFTER_PUSH`
-- Marker container output: `TO_BE_RECORDED_AFTER_PUSH`
+- Fix commit: `e2480717a0629f2e44f0d34587f4bb4adb226219`
+- Fix workflow run ID / URL: `51778126740` / `https://github.com/ng-trng-phcc/md05_ss08_bai_01/actions/runs/51778126740`
+- Commit/run trong ảnh: fix commit/run ở trên. Final-submission SHA và run URL: xem [Release ss08-bai-01](https://github.com/ng-trng-phcc/md05_ss08_bai_01/releases/tag/ss08-bai-01), được ghi sau khi commit cuối và CI tương ứng hoàn tất; không gán nhầm fix commit thành final-submission HEAD.
+- Runner thực thi / labels: runner ID `3`, `rikkei-ss08-bai01-runner`, labels `self-hosted`, `Linux`, `X64`, `rikkei-ss08-bai01`; job log hostname `ea673c4af8f0`, UID/GID `10001`, supplementary GID `988`.
+- Checkout, inspect, `docker info`, `docker build`, `docker run`, image cleanup: workflow run `51778126740` ghi nhận tất cả các bước `success`.
+- Marker container output: `SS08 Exercise 01 Docker build successful`.
 
 Không báo PASS nếu chưa có log remote thật chứng minh lỗi ban đầu và build chạy thành công trên runner được label cụ thể nhắm tới.
+
+### Sự cố triển khai phụ đã quan sát (không phải root cause bài socket)
+
+- Lệnh Compose chạy trực tiếp bằng guest admin ban đầu gặp permission denied vì user không thuộc docker group; control scripts chuyển sang `sudo -n docker`, không chmod socket.
+- Script được copy thiếu executable bit; đã thêm mode và dùng `bash` khi cần. Đây không phải lỗi Docker daemon của workflow.
+- Sau recreate, runner session cũ chưa đóng do default `run.sh` không trap SIGTERM. Đã remove registration ID `2` bằng `config.sh remove`, xác minh registry rỗng, đăng ký lại cùng tên/label thành ID `3` (không để duplicate), sau đó queued run nhận job và thành công.
+- Một one-off removal thử nghiệm thiếu `--entrypoint bash` đã vô tình chạy runner entrypoint. Chỉ container tạm thuộc bài được stop/remove; procedure cuối dùng explicit entrypoint.
+- Compose cuối có `init: true`, `stop_grace_period: 60s`, `RUNNER_MANUALLY_TRAP_SIG=1`. Test idle stop/restart cho exit `143`, log `Exiting runner...`/listener exit `0`, không còn forced kill `137`.
+- Container sau hardening: `3fefcd635682a73a7aa2ce5a18b49e60d5195a4e014c70f2bd70c0718e9457bd`. Client guest và runner đều thấy daemon ID `256fb1a1-4360-48eb-8958-13a79a2ccb94`, name `rikkei-ci-runner`. Không có `dockerd` trong runner process namespace.
+- Test fixture dùng Alpine `3.23.3` đã pull/build thực tế; digest quan sát được pin trong source cuối. Build có legacy-builder deprecation warning do image chỉ cài Docker CLI; warning không làm fail và không bị suppress. Không nhầm warning với sự cố socket.
 
 ## Mô hình và rủi ro
 
